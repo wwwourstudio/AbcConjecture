@@ -129,7 +129,7 @@ lemma excessSum_two_pow {m : ℕ} (hm : 0 < m) :
     rw [Nat.Prime.factorization_pow Nat.prime_two, Finsupp.single_eq_same]
   rw [Nat.primeFactors_pow 2 hm.ne', primeFactors_singleton_of_prime Nat.prime_two,
     Finset.sum_singleton, hfac]
-  all_goals norm_num
+  norm_num
 
 lemma log_radNat_powerFamily_le {m : ℕ} (hm : 0 < m) :
     Real.log (radNat (1 * (2 ^ m - 1) * 2 ^ m)) ≤ 2 * ((m : ℝ) * Real.log 2) := by
