@@ -4,153 +4,140 @@ noncomputable section
 
 namespace ABCConjectureAudit
 
-def radNat (n : ℕ) : ℝ :=
-  (n.primeFactors).prod fun p => (p : ℝ)
-
 def excessSum (n : ℕ) : ℝ :=
   ∑ p ∈ n.primeFactors,
     (((n.factorization p : ℕ) : ℝ) - 1) *
       Real.log (p : ℝ)
 
-def SingleIntegerExcessIdentity : Prop :=
-  ∀ n : ℕ, 0 < n →
-    Real.log (n : ℝ) - Real.log (radNat n) =
-      excessSum n
+structure IsPrimitiveTriple (a b c : ℕ) : Prop where
+  ha : 0 < a
+  hb : 0 < b
+  hsum : a + b = c
+  hcop : Nat.Coprime a b
 
-lemma prime_pos_of_mem_primeFactors
-    {n p : ℕ}
-    (hp : p ∈ n.primeFactors) :
-    (0 : ℝ) < (p : ℝ) := by
-  have hp' : Nat.Prime p :=
-    (Nat.mem_primeFactors.mp hp).1
-  exact Nat.cast_pos.mpr hp'.pos
+def PrimitiveTripleExcessIdentity : Prop :=
+  ∀ {a b c : ℕ},
+    IsPrimitiveTriple a b c →
+    excessSum (a * b * c) =
+      excessSum a + excessSum b + excessSum c
 
-private lemma prime_pow_prod_eq_self :
-    ∀ n : ℕ, n ≠ 0 →
-      (∏ p ∈ n.primeFactors, p ^ n.factorization p) = n := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    intro hn
-    by_cases hn1 : n = 1
-    · subst hn1
-      simp
-    · have hgt : 1 < n := by
-        have hpos : 0 < n := Nat.pos_iff_ne_zero.mpr hn
-        omega
-      obtain ⟨p, hp_prime, hp_dvd⟩ := Nat.exists_prime_and_dvd hgt.ne'
-      have hp_mem : p ∈ n.primeFactors :=
-        Nat.mem_primeFactors.mpr ⟨hp_prime, hp_dvd, hn⟩
-      let e : ℕ := n.factorization p
-      have he_pos : 0 < e := hp_prime.factorization_pos_of_dvd hn hp_dvd
-      have hpe_dvd : p ^ e ∣ n := Nat.ordProj_dvd n p
-      let m : ℕ := n / p ^ e
-      have hm_mul : m * p ^ e = n := Nat.div_mul_cancel hpe_dvd
-      have hm_ne : m ≠ 0 := by
-        intro hm
-        rw [hm, zero_mul] at hm_mul
-        exact hn hm_mul.symm
-      have hm_lt : m < n := by
-        apply Nat.div_lt_self
-        · exact Nat.pos_iff_ne_zero.mpr hn
-        · exact one_lt_pow₀ hp_prime.one_lt he_pos.ne'
-      have hrec : (∏ q ∈ m.primeFactors, q ^ m.factorization q) = m :=
-        ih m hm_lt hm_ne
-      have hsplit :
-          (∏ q ∈ n.primeFactors, q ^ n.factorization q) =
-            p ^ n.factorization p *
-              ∏ q ∈ n.primeFactors.erase p, q ^ n.factorization q :=
-        (Finset.mul_prod_erase n.primeFactors
-          (fun q => q ^ n.factorization q) hp_mem).symm
-      have hpf : m.primeFactors = n.primeFactors.erase p := by
-        ext q
-        simp only [Nat.mem_primeFactors, Finset.mem_erase, ne_eq]
-        constructor
-        · rintro ⟨hq, hqm, _⟩
-          refine ⟨?_, hq, ?_, hn⟩
-          · intro hqp
-            subst q
-            have hpow1 : p ^ (e + 1) ∣ n := by
-              obtain ⟨r, hr⟩ := hqm
-              refine ⟨r, ?_⟩
-              rw [← hm_mul, hr, pow_succ]
-              ring
-            have hle : (p ^ (e + 1)).factorization p ≤ n.factorization p :=
-              (((Nat.factorization_le_iff_dvd
-                (pow_ne_zero _ hp_prime.ne_zero) hn).mpr hpow1) p)
-            dsimp [e] at hle
-            simp [hp_prime.factorization_self] at hle
-          · rw [← hm_mul]
-            exact dvd_mul_of_dvd_left hqm _
-        · rintro ⟨hqp, hq, hqn, _⟩
-          refine ⟨hq, ?_, hm_ne⟩
-          have hcop : Nat.Coprime q (p ^ e) :=
-            ((Nat.coprime_primes hq hp_prime).mpr hqp).pow_right e
-          have hqmul : q ∣ m * p ^ e := by
-            simpa [hm_mul] using hqn
-          exact hcop.dvd_of_dvd_mul_right hqmul
-      have herase_eq :
-          (∏ q ∈ n.primeFactors.erase p, q ^ n.factorization q) =
-            ∏ q ∈ m.primeFactors, q ^ m.factorization q := by
-        rw [hpf]
-        refine Finset.prod_congr rfl fun q hq => ?_
-        have hqp : q ≠ p := (Finset.mem_erase.mp hq).1
-        have hqprime : Nat.Prime q :=
-          (Nat.mem_primeFactors.mp (Finset.mem_of_mem_erase hq)).1
-        have hfac :
-            n.factorization q = m.factorization q + (p ^ e).factorization q := by
-          have hfun : n.factorization = m.factorization + (p ^ e).factorization := by
-            rw [← hm_mul]
-            exact Nat.factorization_mul hm_ne (pow_ne_zero _ hp_prime.ne_zero)
-          simpa [Finsupp.add_apply] using congr_arg (fun f => f q) hfun
-        have hzero : (p ^ e).factorization q = 0 := by
-          by_contra hz
-          have hpos : 0 < (p ^ e).factorization q := Nat.pos_of_ne_zero hz
-          have hqpow : q ∣ p ^ e :=
-            (dvd_pow_self q hpos.ne').trans (Nat.ordProj_dvd (p ^ e) q)
-          have hqcop : Nat.Coprime q (p ^ e) :=
-            ((Nat.coprime_primes hqprime hp_prime).mpr hqp).pow_right e
-          have hdvd : q ∣ Nat.gcd q (p ^ e) := Nat.dvd_gcd dvd_rfl hqpow
-          rw [hqcop.gcd_eq_one] at hdvd
-          exact hqprime.not_dvd_one hdvd
-        rw [hfac, hzero, add_zero]
-      rw [hsplit, herase_eq, hrec]
-      simpa [e, m, mul_comm] using hm_mul
+theorem coprime_ac_of_primitive
+    {a b c : ℕ}
+    (h : IsPrimitiveTriple a b c) :
+    Nat.Coprime a c := by
+  obtain ⟨_, _, hsum, hcop⟩ := h
+  rw [← hsum]
+  exact Nat.coprime_self_add_right.mpr hcop
 
-theorem singleIntegerExcessIdentity_holds :
-    SingleIntegerExcessIdentity := by
-  intro n hn
-  have hne : n ≠ 0 := Nat.pos_iff_ne_zero.mp hn
-  have hprod_nat : (∏ p ∈ n.primeFactors, p ^ n.factorization p) = n :=
-    prime_pow_prod_eq_self n hne
-  have hprod_real :
-      (∏ p ∈ n.primeFactors, (p : ℝ) ^ n.factorization p) = (n : ℝ) := by
-    have hcast :
-        (((∏ p ∈ n.primeFactors, p ^ n.factorization p : ℕ) : ℝ)) = (n : ℝ) := by
-      exact_mod_cast hprod_nat
-    simp only [Nat.cast_prod, Nat.cast_pow] at hcast
-    exact hcast
-  have hlog_n :
-      Real.log (n : ℝ) =
-        ∑ p ∈ n.primeFactors,
-          (n.factorization p : ℝ) * Real.log (p : ℝ) := by
-    rw [← hprod_real, Real.log_prod]
-    · refine Finset.sum_congr rfl fun p _hp => ?_
-      rw [Real.log_pow]
-    · intro p hp
-      exact pow_ne_zero _ (prime_pos_of_mem_primeFactors hp).ne'
-  have hlog_rad :
-      Real.log (radNat n) =
-        ∑ p ∈ n.primeFactors, Real.log (p : ℝ) := by
-    unfold radNat
-    rw [Real.log_prod]
-    intro p hp
-    exact (prime_pos_of_mem_primeFactors hp).ne'
-  rw [hlog_n, hlog_rad, ← Finset.sum_sub_distrib]
+theorem coprime_bc_of_primitive
+    {a b c : ℕ}
+    (h : IsPrimitiveTriple a b c) :
+    Nat.Coprime b c := by
+  obtain ⟨_, _, hsum, hcop⟩ := h
+  rw [← hsum, Nat.add_comm]
+  exact Nat.coprime_self_add_right.mpr hcop.symm
+
+private lemma primeFactors_disjoint_of_coprime
+    {x y : ℕ}
+    (hcop : Nat.Coprime x y) :
+    Disjoint x.primeFactors y.primeFactors := by
+  rw [Finset.disjoint_left]
+  intro p hpx hpy
+  have hpx' := Nat.mem_primeFactors.mp hpx
+  have hpy' := Nat.mem_primeFactors.mp hpy
+  have hdvd_gcd : p ∣ Nat.gcd x y :=
+    Nat.dvd_gcd hpx'.2.1 hpy'.2.1
+  rw [hcop.gcd_eq_one] at hdvd_gcd
+  exact hpx'.1.not_dvd_one hdvd_gcd
+
+private lemma factorization_mul_eq_left_of_not_mem
+    {x y p : ℕ}
+    (hx : x ≠ 0)
+    (hy : y ≠ 0)
+    (hp_not_y : p ∉ y.primeFactors) :
+    (x * y).factorization p = x.factorization p := by
+  have hmul : (x * y).factorization p = x.factorization p + y.factorization p := by
+    have hfun : (x * y).factorization = x.factorization + y.factorization :=
+      Nat.factorization_mul hx hy
+    simpa [Finsupp.add_apply] using congr_arg (fun f => f p) hfun
+  have hy_zero : y.factorization p = 0 := by
+    by_contra hz
+    have hpos : 0 < y.factorization p := Nat.pos_of_ne_zero hz
+    have hdvd : p ∣ y :=
+      (dvd_pow_self p hpos.ne').trans (Nat.ordProj_dvd y p)
+    by_cases hp_prime : Nat.Prime p
+    · exact hp_not_y (Nat.mem_primeFactors.mpr ⟨hp_prime, hdvd, hy⟩)
+    · have hzero_nonprime : y.factorization p = 0 :=
+        Nat.factorization_eq_zero_of_not_prime y hp_prime
+      exact hz hzero_nonprime
+  rw [hmul, hy_zero, add_zero]
+
+private lemma factorization_mul_eq_right_of_not_mem
+    {x y p : ℕ}
+    (hx : x ≠ 0)
+    (hy : y ≠ 0)
+    (hp_not_x : p ∉ x.primeFactors) :
+    (x * y).factorization p = y.factorization p := by
+  have hmul : (x * y).factorization p = x.factorization p + y.factorization p := by
+    have hfun : (x * y).factorization = x.factorization + y.factorization :=
+      Nat.factorization_mul hx hy
+    simpa [Finsupp.add_apply] using congr_arg (fun f => f p) hfun
+  have hx_zero : x.factorization p = 0 := by
+    by_contra hz
+    have hpos : 0 < x.factorization p := Nat.pos_of_ne_zero hz
+    have hdvd : p ∣ x :=
+      (dvd_pow_self p hpos.ne').trans (Nat.ordProj_dvd x p)
+    by_cases hp_prime : Nat.Prime p
+    · exact hp_not_x (Nat.mem_primeFactors.mpr ⟨hp_prime, hdvd, hx⟩)
+    · have hzero_nonprime : x.factorization p = 0 :=
+        Nat.factorization_eq_zero_of_not_prime x hp_prime
+      exact hz hzero_nonprime
+  rw [hmul, hx_zero, zero_add]
+
+private lemma excessSum_mul_of_coprime
+    {x y : ℕ}
+    (hx : x ≠ 0)
+    (hy : y ≠ 0)
+    (hcop : Nat.Coprime x y) :
+    excessSum (x * y) = excessSum x + excessSum y := by
   unfold excessSum
-  refine Finset.sum_congr rfl fun p _hp => ?_
-  ring
+  have hpf : (x * y).primeFactors = x.primeFactors ∪ y.primeFactors :=
+    Nat.primeFactors_mul hx hy
+  have hdisj : Disjoint x.primeFactors y.primeFactors :=
+    primeFactors_disjoint_of_coprime hcop
+  rw [hpf, Finset.sum_union hdisj]
+  congr 1
+  · refine Finset.sum_congr rfl fun p hp => ?_
+    have hp_not_y : p ∉ y.primeFactors :=
+      (Finset.disjoint_left.mp hdisj) hp
+    rw [factorization_mul_eq_left_of_not_mem hx hy hp_not_y]
+  · refine Finset.sum_congr rfl fun p hp => ?_
+    have hp_not_x : p ∉ x.primeFactors :=
+      (Finset.disjoint_right.mp hdisj) hp
+    rw [factorization_mul_eq_right_of_not_mem hx hy hp_not_x]
 
-#print axioms singleIntegerExcessIdentity_holds
+theorem primitiveTripleExcessIdentity_holds :
+    PrimitiveTripleExcessIdentity := by
+  intro a b c h
+  obtain ⟨ha, hb, hsum, hcop_ab⟩ := h
+  have htrip : IsPrimitiveTriple a b c := ⟨ha, hb, hsum, hcop_ab⟩
+  have hc : 0 < c := by omega
+  have ha_ne : a ≠ 0 := Nat.pos_iff_ne_zero.mp ha
+  have hb_ne : b ≠ 0 := Nat.pos_iff_ne_zero.mp hb
+  have hc_ne : c ≠ 0 := Nat.pos_iff_ne_zero.mp hc
+  have hab_ne : a * b ≠ 0 := mul_ne_zero ha_ne hb_ne
+  have hcop_ac : Nat.Coprime a c := coprime_ac_of_primitive htrip
+  have hcop_bc : Nat.Coprime b c := coprime_bc_of_primitive htrip
+  have hcop_abc : Nat.Coprime (a * b) c :=
+    hcop_ac.mul_left hcop_bc
+  calc
+    excessSum (a * b * c) = excessSum (a * b) + excessSum c :=
+      excessSum_mul_of_coprime hab_ne hc_ne hcop_abc
+    _ = (excessSum a + excessSum b) + excessSum c := by
+      rw [excessSum_mul_of_coprime ha_ne hb_ne hcop_ab]
+    _ = excessSum a + excessSum b + excessSum c := by
+      ring
+
+#print axioms primitiveTripleExcessIdentity_holds
 
 end ABCConjectureAudit
