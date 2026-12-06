@@ -302,6 +302,11 @@ def ExplicitBCoeffLogInequality
   2 * Real.log b ≤
     baseTerm + β * Real.log b + subpolyExponent C₀ (R₀ * b ^ 2)
 
+def SubUnitBCoeffObligation
+    (bCoeffOf : ℝ → ℝ → ℝ) (R₀Min βMax : ℝ) : Prop :=
+  βMax < 1 ∧
+    ∀ R₀ b : ℝ, R₀Min ≤ R₀ → 1 ≤ b → bCoeffOf R₀ b ≤ βMax
+
 theorem explicit_b_coeff_of_cm_twist
     {κ C₁ C₀ θ R₀ b d : ℝ}
     (hκ : 0 ≤ κ)
@@ -416,28 +421,40 @@ theorem absorb_logb_from_explicit_b_coeff
   unfold ExplicitBCoeffLogInequality at hExplicit
   linarith
 
-/-! ### 4. Conditional Bridge & Unresolved `AbcResearch` Source Slots -/
+/-! ### 4. Separated Arithmetic Bridge Targets (`hTwistAt` & `hCounter`) -/
 
-/-- Bundles the unproved number-theoretic obligations (`hTwistAt` and `2 * κ * θ < 1`)
-    until derived directly from the `AbcResearch` declarations below. -/
-structure CmTwistArithmeticBridge
-    (κ C₁ C₀ θ : ℝ) : Prop where
-  hκ_nonneg : 0 ≤ κ
-  hC₀_pos : 0 < C₀
-  hSubUnitExponent : 2 * κ * θ < 1
-  hTwistAt :
+/-- Unresolved Bridge 1 (`hTwistAt`): requires deriving the twist discriminant growth bound
+    `1 ≤ d ≤ b ^ θ` (with `2 * κ * θ < 1`) and `CmTwistLogInequality` from the concrete
+    CM-twist construction (`u`, `t`, `p`, `d`, conductor, and effective S-integral estimates). -/
+def TwistBridgeObligation (κ C₁ C₀ θ : ℝ) : Prop :=
+  0 ≤ κ ∧ 0 < C₀ ∧ 2 * κ * θ < 1 ∧
     ∀ R₀ b : ℝ, 1 ≤ R₀ → 1 ≤ b →
       ∃ d : ℝ, 1 ≤ d ∧ d ≤ b ^ θ ∧ CmTwistLogInequality κ C₁ C₀ R₀ b d
 
+/-- Unresolved Bridge 2 (`hCounter`): requires deriving the strict lower bound on `log b`
+    from a concrete primitive ABC counterexample `(A, B, C, g)` and support `S₀`,
+    with verified radical and `log c` vs `log b` polarities. -/
+def CounterexampleLowerBoundObligation (κ C₁ C₀ R₀ b : ℝ) : Prop :=
+  (κ * Real.log R₀ + C₁) + C₀ * tailEnvelope R₀ * Real.log R₀ < Real.log b
+
+/-- Explicit hypothesis bundle keeping `TwistBridgeObligation` separate from any
+    counterexample construction; this is a conditional analytic reduction, NOT an
+    unconditional proof of the ABC conjecture. -/
+structure CmTwistArithmeticBridge
+    (κ C₁ C₀ θ : ℝ) : Prop where
+  hTwistBridge : TwistBridgeObligation κ C₁ C₀ θ
+
+/-- Conditional contradiction theorem: above the explicit cutoff `N`, no pair `(R₀, b)`
+    satisfying `CounterexampleLowerBoundObligation κ C₁ C₀ R₀ b` can coexist with
+    `CmTwistArithmeticBridge κ C₁ C₀ θ`. -/
 theorem no_abc_counterexample_from_cm_twist
     {κ C₁ C₀ θ : ℝ}
     (hBridge : CmTwistArithmeticBridge κ C₁ C₀ θ) :
     ∃ N : ℝ, ∀ R₀ b : ℝ,
       max 1 N ≤ R₀ → 1 ≤ b →
-      ¬ ((κ * Real.log R₀ + C₁) + C₀ * tailEnvelope R₀ * Real.log R₀ < Real.log b) := by
-  have hbound_pos : 0 < 1 / (4 * C₀) := by
-    have := hBridge.hC₀_pos
-    positivity
+      ¬ CounterexampleLowerBoundObligation κ C₁ C₀ R₀ b := by
+  obtain ⟨hκ_nonneg, hC₀_pos, hSubUnitExponent, hTwistAt⟩ := hBridge.hTwistBridge
+  have hbound_pos : 0 < 1 / (4 * C₀) := by positivity
   obtain ⟨N₀, hN₀⟩ :=
     (Metric.tendsto_atTop.mp iteratedLogFactor_tendsto_zero) (1 / (4 * C₀)) hbound_pos
   let X₁ : ℝ := max 1 N₀
@@ -450,28 +467,32 @@ theorem no_abc_counterexample_from_cm_twist
     exact (abs_le.mp hdist.le).2
   obtain ⟨M_all, _, hCapAll⟩ := bounded_R₀_unified_cap C₀ X₁ hX₁_one hTail
   obtain ⟨N, hN⟩ :=
-    eventually_strict_sub_unit_total_b_coeff
-      hBridge.hC₀_pos hBridge.hSubUnitExponent
+    eventually_strict_sub_unit_total_b_coeff hC₀_pos hSubUnitExponent
   refine ⟨N, fun R₀ b hR₀ hb hCounter => ?_⟩
   have hR₀_one : (1 : ℝ) ≤ R₀ := le_trans (le_max_left 1 N) hR₀
-  obtain ⟨d, hd_one, hd_pow, hTwist⟩ := hBridge.hTwistAt R₀ b hR₀_one hb
+  obtain ⟨d, hd_one, hd_pow, hTwist⟩ := hTwistAt R₀ b hR₀_one hb
   have hExplicit :
       ExplicitBCoeffLogInequality (κ * Real.log R₀ + C₁) (2 * κ * θ) C₀ R₀ b :=
-    explicit_b_coeff_of_cm_twist
-      hBridge.hκ_nonneg hb hd_one hd_pow hTwist
+    explicit_b_coeff_of_cm_twist hκ_nonneg hb hd_one hd_pow hTwist
   have hTotalCoeff : (2 * κ * θ) + 2 * (C₀ * tailEnvelope R₀) ≤ 1 :=
     (hN R₀ hR₀).2.le
   have hUpper :
       Real.log b ≤ (κ * Real.log R₀ + C₁) + C₀ * tailEnvelope R₀ * Real.log R₀ :=
     absorb_logb_from_explicit_b_coeff
-      hBridge.hC₀_pos hCapAll hR₀_one hb hTotalCoeff hExplicit
+      hC₀_pos hCapAll hR₀_one hb hTotalCoeff hExplicit
+  unfold CounterexampleLowerBoundObligation at hCounter
   linarith
 
--- Pending exact `AbcResearch` source declarations before proving `hTwistAt` or `hCounter`:
--- 1. `cmTwist_nat_identity` and definitions of `u`, `t`, `p`, `d`
--- 2. `exists_coprime_abc_triple_of_cmTwist_strong` and definitions of `A`, `B`, `C`, `g`
--- 3. `rad_abc_le_rad_support_mul_den_sq` and definition of `S₀`
--- 4. `unconditional_uniform_genus_effective_S_integral_cmTwist` (and any conditional variant)
+/-! ### 5. Five-Point Acceptance Gate Checklist (Awaiting `AbcResearch` Source)
+
+Before deriving `TwistBridgeObligation` (`hTwistAt`) or `CounterexampleLowerBoundObligation`
+(`hCounter`) from pasted `AbcResearch` source declarations, verify:
+1. Exact definitions and types of `S₀`, `A`, `B`, `C`, `g` (and `u`, `t`, `p`, `d`).
+2. Direction and hypotheses of every radical inequality (`rad_abc_le_rad_support_mul_den_sq`, etc.).
+3. Preservation of the distinguished `4 * d` term in `exists_coprime_abc_triple_of_cmTwist_strong`.
+4. Whether the denominator estimate controls `R₀` in the polarity required by `hCounter`.
+5. Whether the resulting logarithmic inequalities genuinely imply `CounterexampleLowerBoundObligation`.
+-/
 
 #print axioms iteratedLogFactor_tendsto_zero
 #print axioms tailEnvelope_tendsto_zero_unconditional
