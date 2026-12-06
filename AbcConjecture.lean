@@ -4,21 +4,6 @@ noncomputable section
 
 namespace ABCConjectureAudit
 
-/-!
-ABCConjectureAudit.lean
-
-Revised ABC research framework.
-
-The proposed RadicalExcessSpec is retained as a target
-for explicit refutation, not as an assumption in an
-ABC proof.
-
-No conjectural result is introduced as an axiom.
-No sorry is intentionally used.
--/
-
-/-! ## 1. Radical and prime-power excess -/
-
 def radNat (n : ℕ) : ℝ :=
   (n.primeFactors).prod fun p => (p : ℝ)
 
@@ -27,180 +12,145 @@ def excessSum (n : ℕ) : ℝ :=
     (((n.factorization p : ℕ) : ℝ) - 1) *
       Real.log (p : ℝ)
 
-/-! ## 2. Primitive triples -/
-
-structure IsPrimitiveTriple (a b c : ℕ) : Prop where
-  ha : 0 < a
-  hb : 0 < b
-  hsum : a + b = c
-  hcop : Nat.Coprime a b
-
-theorem primitive_c_positive
-    {a b c : ℕ}
-    (h : IsPrimitiveTriple a b c) :
-    0 < c := by
-  obtain ⟨ha, hb, hsum, _⟩ := h
-  rw [← hsum]
-  omega
-
-theorem primitive_c_at_least_two
-    {a b c : ℕ}
-    (h : IsPrimitiveTriple a b c) :
-    2 ≤ c := by
-  obtain ⟨ha, hb, hsum, _⟩ := h
-  rw [← hsum]
-  omega
-
-/-! ## 3. Standard ABC conjecture -/
-
-def ABCConjecture : Prop :=
-  ∀ ε : ℝ, 0 < ε →
-    ∃ K : ℝ, 0 < K ∧
-      ∀ {a b c : ℕ},
-        IsPrimitiveTriple a b c →
-        (c : ℝ) ≤
-          K * Real.rpow
-            (radNat (a * b * c))
-            (1 + ε)
-
-def ABCLogBound : Prop :=
-  ∀ ε : ℝ, 0 < ε →
-    ∃ C : ℝ,
-      ∀ {a b c : ℕ},
-        IsPrimitiveTriple a b c →
-        Real.log (c : ℝ) ≤
-          (1 + ε) *
-            Real.log (radNat (a * b * c)) + C
-
-/-! ## 4. Exact excess identities -/
-
 def SingleIntegerExcessIdentity : Prop :=
   ∀ n : ℕ, 0 < n →
     Real.log (n : ℝ) - Real.log (radNat n) =
       excessSum n
 
-def PrimitiveTripleExcessIdentity : Prop :=
-  ∀ {a b c : ℕ},
-    IsPrimitiveTriple a b c →
-    excessSum (a * b * c) =
-      excessSum a + excessSum b + excessSum c
+lemma prime_pos_of_mem_primeFactors
+    {n p : ℕ}
+    (hp : p ∈ n.primeFactors) :
+    (0 : ℝ) < (p : ℝ) := by
+  have hp' : Nat.Prime p :=
+    (Nat.mem_primeFactors.mp hp).1
+  exact Nat.cast_pos.mpr hp'.pos
 
-/-! ## 5. Proposed excess estimate -/
+private lemma prime_pow_prod_eq_self :
+    ∀ n : ℕ, n ≠ 0 →
+      (∏ p ∈ n.primeFactors, p ^ n.factorization p) = n := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    intro hn
+    by_cases hn1 : n = 1
+    · subst hn1
+      simp
+    · have hgt : 1 < n := by
+        have hpos : 0 < n := Nat.pos_iff_ne_zero.mpr hn
+        omega
+      obtain ⟨p, hp_prime, hp_dvd⟩ := Nat.exists_prime_and_dvd hgt.ne'
+      have hp_mem : p ∈ n.primeFactors :=
+        Nat.mem_primeFactors.mpr ⟨hp_prime, hp_dvd, hn⟩
+      let e : ℕ := n.factorization p
+      have he_pos : 0 < e := hp_prime.factorization_pos_of_dvd hn hp_dvd
+      have hpe_dvd : p ^ e ∣ n := Nat.ordProj_dvd n p
+      let m : ℕ := n / p ^ e
+      have hm_mul : m * p ^ e = n := Nat.div_mul_cancel hpe_dvd
+      have hm_ne : m ≠ 0 := by
+        intro hm
+        rw [hm, zero_mul] at hm_mul
+        exact hn hm_mul.symm
+      have hm_lt : m < n := by
+        apply Nat.div_lt_self
+        · exact Nat.pos_iff_ne_zero.mpr hn
+        · exact one_lt_pow₀ hp_prime.one_lt he_pos.ne'
+      have hrec : (∏ q ∈ m.primeFactors, q ^ m.factorization q) = m :=
+        ih m hm_lt hm_ne
+      have hsplit :
+          (∏ q ∈ n.primeFactors, q ^ n.factorization q) =
+            p ^ n.factorization p *
+              ∏ q ∈ n.primeFactors.erase p, q ^ n.factorization q :=
+        (Finset.mul_prod_erase n.primeFactors
+          (fun q => q ^ n.factorization q) hp_mem).symm
+      have hpf : m.primeFactors = n.primeFactors.erase p := by
+        ext q
+        simp only [Nat.mem_primeFactors, Finset.mem_erase, ne_eq]
+        constructor
+        · rintro ⟨hq, hqm, _⟩
+          refine ⟨?_, hq, ?_, hn⟩
+          · intro hqp
+            subst q
+            have hpow1 : p ^ (e + 1) ∣ n := by
+              obtain ⟨r, hr⟩ := hqm
+              refine ⟨r, ?_⟩
+              rw [← hm_mul, hr, pow_succ]
+              ring
+            have hle : (p ^ (e + 1)).factorization p ≤ n.factorization p :=
+              (((Nat.factorization_le_iff_dvd
+                (pow_ne_zero _ hp_prime.ne_zero) hn).mpr hpow1) p)
+            dsimp [e] at hle
+            simp [hp_prime.factorization_self] at hle
+          · rw [← hm_mul]
+            exact dvd_mul_of_dvd_left hqm _
+        · rintro ⟨hqp, hq, hqn, _⟩
+          refine ⟨hq, ?_, hm_ne⟩
+          have hcop : Nat.Coprime q (p ^ e) :=
+            ((Nat.coprime_primes hq hp_prime).mpr hqp).pow_right e
+          have hqmul : q ∣ m * p ^ e := by
+            simpa [hm_mul] using hqn
+          exact hcop.dvd_of_dvd_mul_right hqmul
+      have herase_eq :
+          (∏ q ∈ n.primeFactors.erase p, q ^ n.factorization q) =
+            ∏ q ∈ m.primeFactors, q ^ m.factorization q := by
+        rw [hpf]
+        refine Finset.prod_congr rfl fun q hq => ?_
+        have hqp : q ≠ p := (Finset.mem_erase.mp hq).1
+        have hqprime : Nat.Prime q :=
+          (Nat.mem_primeFactors.mp (Finset.mem_of_mem_erase hq)).1
+        have hfac :
+            n.factorization q = m.factorization q + (p ^ e).factorization q := by
+          have hfun : n.factorization = m.factorization + (p ^ e).factorization := by
+            rw [← hm_mul]
+            exact Nat.factorization_mul hm_ne (pow_ne_zero _ hp_prime.ne_zero)
+          simpa [Finsupp.add_apply] using congr_arg (fun f => f q) hfun
+        have hzero : (p ^ e).factorization q = 0 := by
+          by_contra hz
+          have hpos : 0 < (p ^ e).factorization q := Nat.pos_of_ne_zero hz
+          have hqpow : q ∣ p ^ e :=
+            (dvd_pow_self q hpos.ne').trans (Nat.ordProj_dvd (p ^ e) q)
+          have hqcop : Nat.Coprime q (p ^ e) :=
+            ((Nat.coprime_primes hqprime hp_prime).mpr hqp).pow_right e
+          have hdvd : q ∣ Nat.gcd q (p ^ e) := Nat.dvd_gcd dvd_rfl hqpow
+          rw [hqcop.gcd_eq_one] at hdvd
+          exact hqprime.not_dvd_one hdvd
+        rw [hfac, hzero, add_zero]
+      rw [hsplit, herase_eq, hrec]
+      simpa [e, m, mul_comm] using hm_mul
 
-/--
-This proposed estimate is retained for audit purposes.
-It is not assumed in any proof of ABC.
--/
-def RadicalExcessSpec : Prop :=
-  ∀ δ : ℝ, 0 < δ →
-    ∃ C : ℝ,
-      ∀ {a b c : ℕ},
-        IsPrimitiveTriple a b c →
-        excessSum a + excessSum b + excessSum c ≤
-          δ * Real.log (radNat (a * b * c)) + C
+theorem singleIntegerExcessIdentity_holds :
+    SingleIntegerExcessIdentity := by
+  intro n hn
+  have hne : n ≠ 0 := Nat.pos_iff_ne_zero.mp hn
+  have hprod_nat : (∏ p ∈ n.primeFactors, p ^ n.factorization p) = n :=
+    prime_pow_prod_eq_self n hne
+  have hprod_real :
+      (∏ p ∈ n.primeFactors, (p : ℝ) ^ n.factorization p) = (n : ℝ) := by
+    have hcast :
+        (((∏ p ∈ n.primeFactors, p ^ n.factorization p : ℕ) : ℝ)) = (n : ℝ) := by
+      exact_mod_cast hprod_nat
+    simp only [Nat.cast_prod, Nat.cast_pow] at hcast
+    exact hcast
+  have hlog_n :
+      Real.log (n : ℝ) =
+        ∑ p ∈ n.primeFactors,
+          (n.factorization p : ℝ) * Real.log (p : ℝ) := by
+    rw [← hprod_real, Real.log_prod]
+    · refine Finset.sum_congr rfl fun p _hp => ?_
+      rw [Real.log_pow]
+    · intro p hp
+      exact pow_ne_zero _ (prime_pos_of_mem_primeFactors hp).ne'
+  have hlog_rad :
+      Real.log (radNat n) =
+        ∑ p ∈ n.primeFactors, Real.log (p : ℝ) := by
+    unfold radNat
+    rw [Real.log_prod]
+    intro p hp
+    exact (prime_pos_of_mem_primeFactors hp).ne'
+  rw [hlog_n, hlog_rad, ← Finset.sum_sub_distrib]
+  unfold excessSum
+  refine Finset.sum_congr rfl fun p _hp => ?_
+  ring
 
-/-! ## 6. Power-family counterexample construction -/
-
-/-- The power-family triple. -/
-def powerFamily (m : ℕ) : ℕ × ℕ × ℕ :=
-  (1, 2 ^ m - 1, 2 ^ m)
-
-/--
-For every positive m, 2^m is at least 2.
-
-The proof uses the successor form of m and the elementary
-fact that every natural power of 2 is positive.
--/
-theorem two_le_two_pow
-    {m : ℕ}
-    (hm : 0 < m) :
-    2 ≤ 2 ^ m := by
-  cases m with
-  | zero =>
-      omega
-  | succ k =>
-      have hk : 1 ≤ 2 ^ k :=
-        Nat.one_le_pow k 2 (by norm_num)
-      calc
-        2 = 1 * 2 := by norm_num
-        _ ≤ 2 ^ k * 2 :=
-          Nat.mul_le_mul_right 2 hk
-        _ = 2 ^ (k + 1) := by
-          rw [pow_succ]
-
-/--
-The power-family construction gives a positive primitive
-additive triple.
--/
-theorem powerFamily_is_primitive
-    {m : ℕ}
-    (hm : 0 < m) :
-    IsPrimitiveTriple 1 (2 ^ m - 1) (2 ^ m) := by
-  have hpow : 2 ≤ 2 ^ m :=
-    two_le_two_pow hm
-  refine ⟨by norm_num, ?_, ?_, ?_⟩
-  · omega
-  · omega
-  · exact Nat.coprime_one_left (2 ^ m - 1)
-
-/-! ## 7. Counterexample proof obligations -/
-
-/--
-For any constant C, taking m large enough makes (m - 1) * log 2
-exceed (1 / 4) * log (radNat (1 * (2 ^ m - 1) * 2 ^ m)) + C.
--/
-def PowerFamilyContradictionEstimate : Prop :=
-  ∀ C : ℝ,
-    ∃ m : ℕ,
-      0 < m ∧
-      ¬ ((m : ℝ) * Real.log 2 - Real.log 2 ≤
-        (1 / 4 : ℝ) *
-          Real.log
-            (radNat (1 * (2 ^ m - 1) * 2 ^ m)) + C)
-
-/-- The intended refutation of the proposed excess estimate. -/
-def RadicalExcessCounterexampleTarget : Prop :=
-  ¬ RadicalExcessSpec
-
-/-! ## 8. Research targets -/
-
-def MainABCTarget : Prop :=
-  ABCConjecture
-
-def ExactExcessIdentitiesTarget : Prop :=
-  SingleIntegerExcessIdentity ∧
-  PrimitiveTripleExcessIdentity
-
-theorem abc_target_is_explicit :
-    MainABCTarget = ABCConjecture := by
-  rfl
-
-theorem exact_identities_are_explicit :
-    ExactExcessIdentitiesTarget =
-      (SingleIntegerExcessIdentity ∧
-       PrimitiveTripleExcessIdentity) := by
-  rfl
-
-/-! ## 9. Axiom audit -/
-
-#print axioms IsPrimitiveTriple
-#print axioms primitive_c_positive
-#print axioms primitive_c_at_least_two
-
-#print axioms two_le_two_pow
-#print axioms powerFamily_is_primitive
-
-#print axioms ABCConjecture
-#print axioms ABCLogBound
-
-#print axioms SingleIntegerExcessIdentity
-#print axioms PrimitiveTripleExcessIdentity
-
-#print axioms RadicalExcessSpec
-#print axioms PowerFamilyContradictionEstimate
-#print axioms RadicalExcessCounterexampleTarget
-
-#print axioms MainABCTarget
-#print axioms ExactExcessIdentitiesTarget
+#print axioms singleIntegerExcessIdentity_holds
 
 end ABCConjectureAudit
