@@ -6,7 +6,7 @@ open Filter Topology Set
 
 namespace AbcConjecture
 
-/-! ### 1. Iterated Logarithms and Subpolynomial Factor -/
+/-! ### 1. Iterated Logarithms, Subpolynomial Factor, and Tail Envelope -/
 
 def log2R (x : ℝ) : ℝ :=
   Real.log (max 3 (Real.log x))
@@ -20,7 +20,7 @@ def iteratedLogFactor (x : ℝ) : ℝ :=
 def subpolyExponent (C₀ x : ℝ) : ℝ :=
   C₀ * Real.log x * iteratedLogFactor x
 
-/-- Tail envelope `F*(R₀) = max 0 (sSup (iteratedLogFactor '' Ici R₀))`. -/
+/-- Non-monotonic tail envelope `F*(R₀) = max 0 (sSup (iteratedLogFactor '' Ici R₀))`. -/
 def tailEnvelope (R₀ : ℝ) : ℝ :=
   max 0 (sSup (iteratedLogFactor '' Ici R₀))
 
@@ -159,9 +159,6 @@ lemma iteratedLogFactor_le_logCubeDiv_eventually :
   have hlog3_eq : log3R x = Real.log (log2R x) := by
     change Real.log (max 3 (log2R x)) = Real.log (log2R x)
     rw [max_eq_right h3_le_log2R]
-  have hlog3_nonneg : 0 ≤ log3R x := by
-    rw [hlog3_eq]
-    exact Real.log_nonneg (by linarith)
   have hpow_le : (log3R x) ^ 3 ≤ (Real.log (log2R x)) ^ 3 := by
     rw [hlog3_eq]
   exact div_le_div_of_nonneg_right hpow_le hlog2R_pos.le
@@ -292,26 +289,24 @@ theorem tailEnvelope_tendsto_zero_unconditional :
   obtain ⟨M_all, _, hCapAll⟩ := bounded_R₀_unified_cap 1 X₁ hX₁_one hTail
   exact tailEnvelope_tendsto_zero hCapAll iteratedLogFactor_tendsto_zero
 
-/-! ### 3. CM-Twist Logarithmic Inequality & Explicit Coefficient Derivation -/
+/-! ### 3. Explicit `b`-Coefficient Tracking & Tail-Envelope Absorption -/
 
-/-- Item 1: CM-twist logarithmic inequality relating `2 * log b` to the conductor/radical
-    term `κ * log R₀ + C₁`, twist discriminant `2 * κ * log d`, and subpolynomial error. -/
 def CmTwistLogInequality
     (κ C₁ C₀ R₀ b d : ℝ) : Prop :=
   2 * Real.log b ≤
     (κ * Real.log R₀ + C₁) + 2 * κ * Real.log d +
       subpolyExponent C₀ (R₀ * b ^ 2)
 
-/-- Expanded form with explicit `log b` coefficient `β`:
-    `2 * log b ≤ baseTerm + β * log b + subpolyExponent C₀ (R₀ * b ^ 2)`. -/
 def ExplicitBCoeffLogInequality
     (baseTerm β C₀ R₀ b : ℝ) : Prop :=
   2 * Real.log b ≤
     baseTerm + β * Real.log b + subpolyExponent C₀ (R₀ * b ^ 2)
 
-/-- Item 2: Explicit coefficient derivation.
-    From `CmTwistLogInequality κ C₁ C₀ R₀ b d` and `1 ≤ d ≤ b ^ θ` (with `κ ≥ 0`),
-    explicitly derives the `log b` multiplier `β = 2 * κ * θ`. -/
+def SubUnitBCoeffObligation
+    (bCoeffOf : ℝ → ℝ → ℝ) (R₀Min βMax : ℝ) : Prop :=
+  βMax < 1 ∧
+    ∀ R₀ b : ℝ, R₀Min ≤ R₀ → 1 ≤ b → bCoeffOf R₀ b ≤ βMax
+
 theorem explicit_b_coeff_of_cm_twist
     {κ C₁ C₀ θ R₀ b d : ℝ}
     (hκ : 0 ≤ κ)
@@ -332,8 +327,6 @@ theorem explicit_b_coeff_of_cm_twist
       _ = (2 * κ * θ) * Real.log b := by ring
   unfold CmTwistLogInequality ExplicitBCoeffLogInequality at *
   linarith
-
-/-! ### 4. Strict Sub-Unit Coefficient & Tail-Envelope Splitting -/
 
 theorem subpolyExponent_tailEnvelope_split
     {M C₀ R₀ b : ℝ} (hC₀ : 0 < C₀)
@@ -373,10 +366,6 @@ theorem subpolyExponent_tailEnvelope_split
     _ = C₀ * tailEnvelope R₀ * Real.log R₀ +
           2 * (C₀ * tailEnvelope R₀) * Real.log b := by ring
 
-/-- Item 3: Strict sub-unit total `log b` coefficient.
-    When `β < 1` and `C₀ > 0`, there exists `N` such that for all `R₀ ≥ max 1 N`,
-    the combined `log b` multiplier `β + 2 * (C₀ * tailEnvelope R₀)` is strictly `< 1`
-    (in fact `≤ (1 + β) / 2 < 1`). -/
 theorem eventually_strict_sub_unit_total_b_coeff
     {C₀ β : ℝ}
     (hC₀ : 0 < C₀)
@@ -409,10 +398,6 @@ theorem eventually_strict_sub_unit_total_b_coeff
   have hlt_one : β + 2 * (C₀ * tailEnvelope R₀) < 1 := by linarith
   exact ⟨hle_mid, hlt_one⟩
 
-/-! ### 5. Counterexample Lower-Bound Bridge & Complete Verification -/
-
-/-- Absorbs `(β + 2 * (C₀ * tailEnvelope R₀)) * log b` into `2 * log b`
-    whenever `β + 2 * (C₀ * tailEnvelope R₀) ≤ 1` and `1 ≤ b`. -/
 theorem absorb_logb_from_explicit_b_coeff
     {baseTerm β M C₀ R₀ b : ℝ}
     (hC₀ : 0 < C₀)
@@ -436,9 +421,10 @@ theorem absorb_logb_from_explicit_b_coeff
   unfold ExplicitBCoeffLogInequality at hExplicit
   linarith
 
-/-- Item 4: Counterexample lower-bound bridge.
-    Bundles the unproved arithmetic obligations (`CmTwistLogInequality` and `1 ≤ d ≤ b ^ θ`
-    with `2 * κ * θ < 1`) separately from the proved analytic absorption chain. -/
+/-! ### 4. Conditional Bridge & AbcResearch Source Attachment Slots -/
+
+/-- Bundles the unproved number-theoretic obligations (`hTwistAt` and `2 * κ * θ < 1`)
+    until derived directly from the `AbcResearch` declarations below. -/
 structure CmTwistArithmeticBridge
     (κ C₁ C₀ θ : ℝ) : Prop where
   hκ_nonneg : 0 ≤ κ
@@ -448,10 +434,6 @@ structure CmTwistArithmeticBridge
     ∀ R₀ b : ℝ, 1 ≤ R₀ → 1 ≤ b →
       ∃ d : ℝ, 1 ≤ d ∧ d ≤ b ^ θ ∧ CmTwistLogInequality κ C₁ C₀ R₀ b d
 
-/-- Item 5: Complete end-to-end theorem.
-    Given `CmTwistArithmeticBridge κ C₁ C₀ θ`, there exists an explicit cutoff `N`
-    such that for every `R₀ ≥ max 1 N`, no `b ≥ 1` can satisfy the ABC counterexample
-    lower bound `(κ * log R₀ + C₁) + C₀ * tailEnvelope R₀ * log R₀ < log b`. -/
 theorem no_abc_counterexample_from_cm_twist
     {κ C₁ C₀ θ : ℝ}
     (hBridge : CmTwistArithmeticBridge κ C₁ C₀ θ) :
@@ -489,6 +471,12 @@ theorem no_abc_counterexample_from_cm_twist
     absorb_logb_from_explicit_b_coeff
       hBridge.hC₀_pos hCapAll hR₀_one hb hTotalCoeff hExplicit
   linarith
+
+-- Replace these markers with the exact declarations pasted from `AbcResearch`:
+-- 1. `cmTwist_nat_identity` and definitions of `u`, `t`, `p`, `d`
+-- 2. `exists_coprime_abc_triple_of_cmTwist_strong` and definitions of `A`, `B`, `C`, `g`
+-- 3. `rad_abc_le_rad_support_mul_den_sq` and definition of `S₀`
+-- 4. `unconditional_uniform_genus_effective_S_integral_cmTwist`
 
 #print axioms iteratedLogFactor_tendsto_zero
 #print axioms tailEnvelope_tendsto_zero_unconditional
