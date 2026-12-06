@@ -1,3 +1,4 @@
+
 import Mathlib
 
 noncomputable section
@@ -20,7 +21,6 @@ Research components:
 No conjectural result is introduced as an axiom.
 No `sorry` is used.
 
-Important:
 This file formalizes the conjecture and research targets.
 It does not prove the ABC conjecture.
 -/
@@ -104,7 +104,7 @@ def ABCConjecture : Prop :=
 /--
 A logarithmic ABC bound.
 
-This is a useful alternative target for estimates involving
+This is an alternative target for estimates involving
 prime-power excess and logarithms.
 -/
 def ABCLogBound : Prop :=
@@ -121,10 +121,11 @@ def ABCLogBound : Prop :=
 /--
 The radical-sensitive excess estimate.
 
-This is a proposed route toward ABC, not a proved theorem.
 It asserts that the combined prime-power excess of every
 primitive triple is bounded by an arbitrarily small
 multiple of the logarithm of the radical, plus a constant.
+
+This is a proposed route toward ABC, not a proved theorem.
 -/
 def RadicalExcessSpec : Prop :=
   ∀ δ : ℝ, 0 < δ →
@@ -139,12 +140,12 @@ def RadicalExcessSpec : Prop :=
 /--
 The single-integer logarithmic excess identity.
 
-Mathematically, for n > 0:
+For n > 0, the intended identity is:
 
   log(n) - log(rad(n)) = excessSum(n).
 
-This is recorded as a proposition so that the proof obligation
-is explicit and cannot be mistaken for an established theorem.
+This is an explicit proof obligation, not an established theorem
+in this file.
 -/
 def SingleIntegerExcessIdentity : Prop :=
   ∀ n : ℕ, 0 < n →
@@ -157,6 +158,9 @@ The primitive-triple excess decomposition.
 For a primitive triple, pairwise coprimality should give:
 
   excessSum(abc) = excessSum(a) + excessSum(b) + excessSum(c).
+
+This is an explicit proof obligation, not an established theorem
+in this file.
 -/
 def PrimitiveTripleExcessIdentity : Prop :=
   ∀ {a b c : ℕ},
@@ -164,21 +168,30 @@ def PrimitiveTripleExcessIdentity : Prop :=
     excessSum (a * b * c) =
       excessSum a + excessSum b + excessSum c
 
-/-! ## 7. Conditional ABC reduction -/
+/-! ## 7. Conditional ABC reduction hypotheses -/
 
 /--
-If the single-integer excess identity, the triple excess
-decomposition, and the radical-sensitive excess estimate
-are all established, then the logarithmic expression
-for log(abc) can be controlled.
+The assumptions required by the proposed excess route.
 
-This structure records the required ingredients explicitly.
-It does not assert that they have been proved.
+This structure does not prove its fields. It records them
+as explicit obligations so they cannot be mistaken for
+proved results.
 -/
 structure ExcessReductionHypotheses : Prop where
   single_identity : SingleIntegerExcessIdentity
   triple_identity : PrimitiveTripleExcessIdentity
   excess_bound : RadicalExcessSpec
+
+/--
+The complete excess-route target.
+
+All three components must be established independently
+before this route can be used as a proof.
+-/
+def ExcessRouteTarget : Prop :=
+  SingleIntegerExcessIdentity ∧
+  PrimitiveTripleExcessIdentity ∧
+  RadicalExcessSpec
 
 /-! ## 8. Robin's criterion: separate RH target -/
 
@@ -202,7 +215,7 @@ def divisorSumReal (n : ℕ) : ℝ :=
 The division-free Robin inequality.
 
 For n > 5040, Robin's theorem states that this inequality
-for every such n is equivalent to RH.
+for every such n is equivalent to the Riemann Hypothesis.
 -/
 def RobinInequality (n : ℕ) : Prop :=
   divisorSumReal n <
@@ -230,7 +243,12 @@ theorem robin_inequality_iff_positive_gap
   unfold RobinInequality RobinGap
   constructor <;> intro h <;> linarith
 
-/-- A uniform positive Robin gap would imply Robin's bound. -/
+/--
+A uniform positive Robin gap is a sufficient condition
+for Robin's inequality beyond 5040.
+
+It is stronger than Robin's criterion itself.
+-/
 def UniformRobinGapTarget : Prop :=
   ∃ ε : ℝ, 0 < ε ∧
     ∀ n : ℕ, robinBoundary < n →
@@ -244,21 +262,18 @@ theorem robin_bound_of_uniform_gap
   apply (robin_inequality_iff_positive_gap n).2
   exact lt_of_lt_of_le hε (hgap n hn)
 
-/-! ## 9. Research audit targets -/
+/-! ## 9. Main research targets -/
 
-/--
-The main ABC target.
-This is the conjecture itself, not a theorem proved here.
--/
+/-- The main ABC target: the conjecture itself. -/
 def MainABCTarget : Prop :=
   ABCConjecture
 
 /--
 The proposed route through prime-power excess.
 The missing work is to prove the excess estimate and
-the identities without additional assumptions.
+both identities without additional assumptions.
 -/
-def ExcessRouteTarget : Prop :=
+def ExcessRouteTarget' : Prop :=
   SingleIntegerExcessIdentity ∧
   PrimitiveTripleExcessIdentity ∧
   RadicalExcessSpec
