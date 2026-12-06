@@ -18,23 +18,48 @@ def iteratedLogFactor (x : ℝ) : ℝ :=
 def subpolyExponent (C₀ x : ℝ) : ℝ :=
   C₀ * Real.log x * iteratedLogFactor x
 
-/-- Subpolynomial ABC conjecture schema parameterizing the exponent factor by `C₀ > 0`. -/
-def Statement (C₀ : ℝ) : Prop :=
-  0 < C₀ ∧
-    ∀ (R₀ b : ℝ),
-      1 ≤ R₀ → 1 ≤ b → 4 ≤ R₀ * b ^ 2 →
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * iteratedLogFactor R₀ * Real.log R₀ +
-          2 * (C₀ * iteratedLogFactor R₀) * Real.log b
+/-- Tail envelope `F*(R₀) = max 0 (sSup (iteratedLogFactor '' Ici R₀))`. -/
+def tailEnvelope (R₀ : ℝ) : ℝ :=
+  max 0 (sSup (iteratedLogFactor '' Ici R₀))
 
-/-- Envelope version of the subpolynomial exponent bound: uses an upper envelope
-    `env : ℝ → ℝ` on `[1, ∞)` rather than assuming global antitonicity. -/
-def EnvelopeBound (C₀ : ℝ) (env : ℝ → ℝ) : Prop :=
-  0 < C₀ ∧
-    ∀ (R₀ b : ℝ),
-      1 ≤ R₀ → 1 ≤ b → 4 ≤ R₀ * b ^ 2 →
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * env R₀ * Real.log R₀ + 2 * (C₀ * env R₀) * Real.log b
+/-- Canonical CM-twist / subpolynomial inequality interface.
+    `twistTermOf : ℝ → ℝ` depends only on `R₀` (explicitly independent of `b`). -/
+def SubpolyLogAbsorptionBound
+    (twistTermOf : ℝ → ℝ) (C₀ R₀ : ℝ) : Prop :=
+  ∀ b : ℝ, 1 ≤ b →
+    2 * Real.log b ≤
+      twistTermOf R₀ + subpolyExponent C₀ (R₀ * b ^ 2)
+
+/-- Milestone interface tracking explicit `b`-dependence in a CM-twist arithmetic bound
+    before discharging the `b`-growth so `SubpolyLogAbsorptionBound` can be derived. -/
+def ExplicitBCmTwistBound
+    (baseTermOf : ℝ → ℝ) (bCoeffOf : ℝ → ℝ → ℝ) (C₀ R₀ b : ℝ) : Prop :=
+  2 * Real.log b ≤
+    baseTermOf R₀ + bCoeffOf R₀ b * Real.log b +
+      subpolyExponent C₀ (R₀ * b ^ 2)
+
+/-- Derives `SubpolyLogAbsorptionBound` from an explicit `b`-tracked CM-twist bound
+    once `baseTermOf R₀ + bCoeffOf R₀ b * Real.log b` is bounded by the
+    `b`-independent residual `residualOf R₀` for every `b ≥ 1`. -/
+theorem subpolyLogAbsorptionBound_of_explicit_b
+    {baseTermOf residualOf : ℝ → ℝ} {bCoeffOf : ℝ → ℝ → ℝ} {C₀ R₀ : ℝ}
+    (hExplicit :
+      ∀ b : ℝ, 1 ≤ b →
+        ExplicitBCmTwistBound baseTermOf bCoeffOf C₀ R₀ b)
+    (hBControl :
+      ∀ b : ℝ, 1 ≤ b →
+        baseTermOf R₀ + bCoeffOf R₀ b * Real.log b ≤ residualOf R₀) :
+    SubpolyLogAbsorptionBound residualOf C₀ R₀ := by
+  intro b hb
+  have h1 :
+      2 * Real.log b ≤
+        baseTermOf R₀ + bCoeffOf R₀ b * Real.log b +
+          subpolyExponent C₀ (R₀ * b ^ 2) :=
+    hExplicit b hb
+  have h2 :
+      baseTermOf R₀ + bCoeffOf R₀ b * Real.log b ≤ residualOf R₀ :=
+    hBControl b hb
+  linarith
 
 lemma log2R_pos_of_one_le {x : ℝ} (_hx : 1 ≤ x) : 0 < log2R x := by
   have hthree : (3 : ℝ) ≤ max 3 (Real.log x) := le_max_left 3 (Real.log x)
@@ -97,64 +122,6 @@ theorem bounded_R₀_unified_cap
     have h2 : 1 / (4 * C₀) ≤ max (iteratedLogFactor xMid) (1 / (4 * C₀)) :=
       le_max_right _ _
     exact le_trans h1 (le_trans h2 (le_max_right _ _))
-
-/-- Any constant bound `M_all` on `[1, ∞)` induces a valid constant envelope `fun _ => M_all`
-    for `subpolyExponent C₀ (R₀ * b ^ 2)`. -/
-theorem constant_envelope_holds
-    {C₀ M_all : ℝ} (hC₀ : 0 < C₀)
-    (hCapAll : ∀ x : ℝ, 1 ≤ x → iteratedLogFactor x ≤ M_all) :
-    EnvelopeBound C₀ (fun _ => M_all) := by
-  refine ⟨hC₀, fun R₀ b hR₀ hb _hx4 => ?_⟩
-  have hR₀_pos : 0 < R₀ := by linarith
-  have hb_pos : 0 < b := by linarith
-  have hb_sq_ge_one : (1 : ℝ) ≤ b ^ 2 := by nlinarith
-  have hprod_ge_one : (1 : ℝ) ≤ R₀ * b ^ 2 := by nlinarith
-  have hlog_eq :
-      Real.log (R₀ * b ^ 2) = Real.log R₀ + 2 * Real.log b := by
-    rw [Real.log_mul hR₀_pos.ne' (pow_ne_zero 2 hb_pos.ne'), Real.log_pow]
-    ring
-  have hlog_nonneg : 0 ≤ Real.log (R₀ * b ^ 2) := Real.log_nonneg hprod_ge_one
-  have hF_le : iteratedLogFactor (R₀ * b ^ 2) ≤ M_all :=
-    hCapAll (R₀ * b ^ 2) hprod_ge_one
-  have hprod_le :
-      Real.log (R₀ * b ^ 2) * iteratedLogFactor (R₀ * b ^ 2) ≤
-        Real.log (R₀ * b ^ 2) * M_all :=
-    mul_le_mul_of_nonneg_left hF_le hlog_nonneg
-  have hC₀_mul :
-      C₀ * (Real.log (R₀ * b ^ 2) * iteratedLogFactor (R₀ * b ^ 2)) ≤
-        C₀ * (Real.log (R₀ * b ^ 2) * M_all) :=
-    mul_le_mul_of_nonneg_left hprod_le hC₀.le
-  unfold subpolyExponent
-  calc
-    C₀ * Real.log (R₀ * b ^ 2) * iteratedLogFactor (R₀ * b ^ 2)
-        = C₀ * (Real.log (R₀ * b ^ 2) * iteratedLogFactor (R₀ * b ^ 2)) := by ring
-    _ ≤ C₀ * (Real.log (R₀ * b ^ 2) * M_all) := hC₀_mul
-    _ = C₀ * M_all * (Real.log R₀ + 2 * Real.log b) := by
-        rw [hlog_eq]
-        ring
-    _ = C₀ * M_all * Real.log R₀ + 2 * (C₀ * M_all) * Real.log b := by ring
-
-/-- Absorbs the `log b` term under `EnvelopeBound C₀ env` whenever `2 * (C₀ * env R₀) ≤ 1`. -/
-theorem absorb_logb_from_envelope
-    {rhs C₀ R₀ b : ℝ} {env : ℝ → ℝ}
-    (hEnv : EnvelopeBound C₀ env)
-    (hCoeff : 2 * (C₀ * env R₀) ≤ 1)
-    (hR₀ : 1 ≤ R₀) (hb : 1 ≤ b) (hx4 : 4 ≤ R₀ * b ^ 2)
-    (hBound :
-      2 * Real.log b ≤ rhs + subpolyExponent C₀ (R₀ * b ^ 2)) :
-    Real.log b ≤ rhs + C₀ * env R₀ * Real.log R₀ := by
-  have hlogb_nonneg : 0 ≤ Real.log b := Real.log_nonneg hb
-  have hsplit := hEnv.2 R₀ b hR₀ hb hx4
-  have _habsorb :
-      2 * (C₀ * env R₀) * Real.log b ≤ Real.log b := by
-    have hmul : (2 * (C₀ * env R₀)) * Real.log b ≤ 1 * Real.log b :=
-      mul_le_mul_of_nonneg_right hCoeff hlogb_nonneg
-    simpa using hmul
-  linarith
-
-/-- Tail envelope `F*(R₀) = max 0 (sSup (iteratedLogFactor '' Ici R₀))`. -/
-def tailEnvelope (R₀ : ℝ) : ℝ :=
-  max 0 (sSup (iteratedLogFactor '' Ici R₀))
 
 lemma bddAbove_image_Ici
     {M : ℝ} (hCap : ∀ x : ℝ, 1 ≤ x → iteratedLogFactor x ≤ M) {R₀ : ℝ} (hR₀ : 1 ≤ R₀) :
@@ -300,49 +267,6 @@ theorem eventually_two_mul_C₀_mul_tailEnvelope_le_one
     norm_num
   linarith
 
-/-- Combines eventual coefficient smallness, the `tailEnvelope` split, and `log b` absorption. -/
-theorem eventually_absorb_logb_from_tailEnvelope
-    {rhs M C₀ : ℝ} (hC₀ : 0 < C₀)
-    (hCap : ∀ y : ℝ, 1 ≤ y → iteratedLogFactor y ≤ M)
-    (hTendsto : Tendsto iteratedLogFactor atTop (𝓝 0)) :
-    ∃ N : ℝ, ∀ (R₀ b : ℝ),
-      max 1 N ≤ R₀ → 1 ≤ b →
-      2 * Real.log b ≤ rhs + subpolyExponent C₀ (R₀ * b ^ 2) →
-      Real.log b ≤ rhs + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  obtain ⟨N, hN⟩ :=
-    eventually_atTop.mp (eventually_two_mul_C₀_mul_tailEnvelope_le_one hC₀ hCap hTendsto)
-  refine ⟨N, fun R₀ b hR₀ hb hBound => ?_⟩
-  have hR₀_one : (1 : ℝ) ≤ R₀ := le_trans (le_max_left 1 N) hR₀
-  have hR₀_N : N ≤ R₀ := le_trans (le_max_right 1 N) hR₀
-  have hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1 := hN R₀ hR₀_N
-  have hSplit :
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * tailEnvelope R₀ * Real.log R₀ +
-          2 * (C₀ * tailEnvelope R₀) * Real.log b :=
-    subpolyExponent_tailEnvelope_split hC₀ hCap hR₀_one hb
-  exact absorb_logb_from_tailEnvelope hb hCoeff hSplit hBound
-
-/-- Corollary specializing eventual `log b` absorption to any `R₀ ≥ max 1 N`. -/
-theorem absorb_logb_for_R₀_ge_cutoff
-    {rhs M C₀ R₀ N : ℝ} (hC₀ : 0 < C₀)
-    (_hCap : ∀ y : ℝ, 1 ≤ y → iteratedLogFactor y ≤ M)
-    (_hTendsto : Tendsto iteratedLogFactor atTop (𝓝 0))
-    (hCutoff : ∀ x : ℝ, N ≤ x → 2 * (C₀ * tailEnvelope x) ≤ 1)
-    (hR₀ : max 1 N ≤ R₀) :
-    ∀ b : ℝ, 1 ≤ b →
-      2 * Real.log b ≤ rhs + subpolyExponent C₀ (R₀ * b ^ 2) →
-      Real.log b ≤ rhs + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  intro b hb hBound
-  have hR₀_one : (1 : ℝ) ≤ R₀ := le_trans (le_max_left 1 N) hR₀
-  have hR₀_N : N ≤ R₀ := le_trans (le_max_right 1 N) hR₀
-  have hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1 := hCutoff R₀ hR₀_N
-  have hSplit :
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * tailEnvelope R₀ * Real.log R₀ +
-          2 * (C₀ * tailEnvelope R₀) * Real.log b :=
-    subpolyExponent_tailEnvelope_split hC₀ _hCap hR₀_one hb
-  exact absorb_logb_from_tailEnvelope hb hCoeff hSplit hBound
-
 lemma tendsto_zero_of_eventually_nonneg_le
     {f g : ℝ → ℝ}
     (h0_ev : ∀ᶠ x : ℝ in atTop, 0 ≤ f x)
@@ -480,210 +404,34 @@ theorem iteratedLogFactor_tendsto_zero :
     iteratedLogFactor_le_logCubeDiv_eventually
     hcomp
 
-/-- Interface capturing a CM-twist arithmetic inequality rewritten into the
-    `2 * Real.log b ≤ cmTwistRhs + subpolyExponent C₀ (R₀ * b ^ 2)` normal form. -/
-def CmTwistLogBound (cmTwistRhs C₀ R₀ b : ℝ) : Prop :=
-  2 * Real.log b ≤ cmTwistRhs + subpolyExponent C₀ (R₀ * b ^ 2)
-
-/-- Applies `absorb_logb_from_tailEnvelope` directly to a `CmTwistLogBound` witness
-    once the envelope split and `2 * (C₀ * tailEnvelope R₀) ≤ 1` hold. -/
-theorem absorb_logb_from_cmTwist
-    {cmTwistRhs C₀ R₀ b : ℝ}
-    (hb : 1 ≤ b)
-    (hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1)
-    (hSplit :
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * tailEnvelope R₀ * Real.log R₀ +
-          2 * (C₀ * tailEnvelope R₀) * Real.log b)
-    (hCmTwist : CmTwistLogBound cmTwistRhs C₀ R₀ b) :
-    Real.log b ≤ cmTwistRhs + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  have hlogb_nonneg : 0 ≤ Real.log b := Real.log_nonneg hb
-  have _habsorb :
-      2 * (C₀ * tailEnvelope R₀) * Real.log b ≤ Real.log b := by
-    have hmul :
-        (2 * (C₀ * tailEnvelope R₀)) * Real.log b ≤ 1 * Real.log b :=
-      mul_le_mul_of_nonneg_right hCoeff hlogb_nonneg
-    simpa using hmul
-  dsimp [CmTwistLogBound] at hCmTwist
-  linarith
-
-/-- Combines `tailEnvelope_bounds` (via `subpolyExponent_tailEnvelope_split`) with
-    `absorb_logb_from_cmTwist` when `2 * (C₀ * tailEnvelope R₀) ≤ 1`. -/
-theorem absorb_logb_from_cmTwist_and_envelope
-    {cmTwistRhs M C₀ R₀ b : ℝ}
+/-- Derives `Real.log b ≤ twistTermOf R₀ + C₀ * tailEnvelope R₀ * Real.log R₀`
+    from a `b`-independent `SubpolyLogAbsorptionBound` once `2 * (C₀ * tailEnvelope R₀) ≤ 1`. -/
+theorem absorb_logb_from_subpoly_bound
+    {twistTermOf : ℝ → ℝ} {M C₀ R₀ b : ℝ}
     (hC₀ : 0 < C₀)
     (hCap : ∀ y : ℝ, 1 ≤ y → iteratedLogFactor y ≤ M)
     (hR₀ : 1 ≤ R₀) (hb : 1 ≤ b)
     (hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1)
-    (hCmTwist : CmTwistLogBound cmTwistRhs C₀ R₀ b) :
-    Real.log b ≤ cmTwistRhs + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  have hR₀_pos : 0 < R₀ := by linarith
-  have hb_pos : 0 < b := by linarith
-  have _hb_sq_ge_one : (1 : ℝ) ≤ b ^ 2 := by nlinarith
-  have hR₀_le_prod : R₀ ≤ R₀ * b ^ 2 := by nlinarith
-  have _hEnvAtProd : iteratedLogFactor (R₀ * b ^ 2) ≤ tailEnvelope R₀ :=
-    tailEnvelope_bounds hCap hR₀ hR₀_le_prod
+    (hBound : SubpolyLogAbsorptionBound twistTermOf C₀ R₀) :
+    Real.log b ≤ twistTermOf R₀ + C₀ * tailEnvelope R₀ * Real.log R₀ := by
   have hSplit :
       subpolyExponent C₀ (R₀ * b ^ 2) ≤
         C₀ * tailEnvelope R₀ * Real.log R₀ +
           2 * (C₀ * tailEnvelope R₀) * Real.log b :=
     subpolyExponent_tailEnvelope_split hC₀ hCap hR₀ hb
-  exact absorb_logb_from_cmTwist hb hCoeff hSplit hCmTwist
-
-lemma cmTwistLogBound_of_raw_log_ineq
-    {cmTwistRhs C₀ R₀ b : ℝ}
-    (hb : 1 ≤ b) (hR₀ : 1 ≤ R₀)
-    (hRaw :
-      2 * Real.log b ≤
-        cmTwistRhs + C₀ * Real.log (R₀ * b ^ 2) * iteratedLogFactor (R₀ * b ^ 2)) :
-    CmTwistLogBound cmTwistRhs C₀ R₀ b := by
-  have _hb : 1 ≤ b := hb
-  have _hR₀ : 1 ≤ R₀ := hR₀
-  dsimp [CmTwistLogBound, subpolyExponent]
-  simpa [mul_assoc] using hRaw
-
-lemma cmTwistLogBound_of_expanded_log_ineq
-    {twistTerm C₀ R₀ b : ℝ}
-    (hb : 1 ≤ b) (hR₀ : 1 ≤ R₀)
-    (hExpanded :
-      2 * Real.log b ≤
-        twistTerm +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) :
-    CmTwistLogBound twistTerm C₀ R₀ b := by
-  have hR₀_pos : 0 < R₀ := by linarith
-  have hb_pos : 0 < b := by linarith
-  have hlog_eq :
-      Real.log (R₀ * b ^ 2) = Real.log R₀ + 2 * Real.log b := by
-    rw [Real.log_mul hR₀_pos.ne' (pow_ne_zero 2 hb_pos.ne'), Real.log_pow]
-    ring
-  dsimp [CmTwistLogBound, subpolyExponent]
-  rw [hlog_eq]
-  simpa [mul_assoc] using hExpanded
-
-/-- Derives `Real.log b ≤ twistTerm + C₀ * tailEnvelope R₀ * Real.log R₀` directly from
-    the expanded CM-twist logarithm inequality via `cmTwistLogBound_of_expanded_log_ineq`
-    and `absorb_logb_from_cmTwist_and_envelope`. -/
-theorem absorb_logb_from_expanded_cmTwist
-    {twistTerm M C₀ R₀ b : ℝ}
-    (hC₀ : 0 < C₀)
-    (hCap : ∀ y : ℝ, 1 ≤ y → iteratedLogFactor y ≤ M)
-    (hR₀ : 1 ≤ R₀) (hb : 1 ≤ b)
-    (hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1)
-    (hExpanded :
-      2 * Real.log b ≤
-        twistTerm +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) :
-    Real.log b ≤ twistTerm + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  have hCmTwist : CmTwistLogBound twistTerm C₀ R₀ b :=
-    cmTwistLogBound_of_expanded_log_ineq hb hR₀ hExpanded
-  exact absorb_logb_from_cmTwist_and_envelope hC₀ hCap hR₀ hb hCoeff hCmTwist
-
-/-- Eventually absorbs `2 * Real.log b` into `twistTerm + C₀ * tailEnvelope R₀ * Real.log R₀`
-    from the expanded CM-twist inequality using `iteratedLogFactor_tendsto_zero` and
-    `eventually_two_mul_C₀_mul_tailEnvelope_le_one`. -/
-theorem eventually_absorb_logb_from_expanded_cmTwist
-    {twistTerm M C₀ : ℝ}
-    (hC₀ : 0 < C₀)
-    (hCap : ∀ y : ℝ, 1 ≤ y → iteratedLogFactor y ≤ M) :
-    ∃ N : ℝ, ∀ (R₀ b : ℝ),
-      max 1 N ≤ R₀ → 1 ≤ b →
-      (2 * Real.log b ≤
-        twistTerm +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) →
-      Real.log b ≤ twistTerm + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  obtain ⟨N, hN⟩ :=
-    eventually_atTop.mp
-      (eventually_two_mul_C₀_mul_tailEnvelope_le_one hC₀ hCap iteratedLogFactor_tendsto_zero)
-  refine ⟨N, fun R₀ b hR₀ hb hExpanded => ?_⟩
-  have hR₀_one : (1 : ℝ) ≤ R₀ := le_trans (le_max_left 1 N) hR₀
-  have hR₀_N : N ≤ R₀ := le_trans (le_max_right 1 N) hR₀
-  have hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1 := hN R₀ hR₀_N
-  exact absorb_logb_from_expanded_cmTwist hC₀ hCap hR₀_one hb hCoeff hExpanded
-
-/-- Removes the explicit `hCap` hypothesis by constructing a global cap on `[1, ∞)`
-    from `bounded_R₀_unified_cap` and `iteratedLogFactor_tendsto_zero`. -/
-theorem eventually_absorb_logb_from_expanded_cmTwist_auto_cap
-    {twistTerm C₀ : ℝ}
-    (hC₀ : 0 < C₀) :
-    ∃ N : ℝ, ∀ (R₀ b : ℝ),
-      max 1 N ≤ R₀ → 1 ≤ b →
-      (2 * Real.log b ≤
-        twistTerm +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) →
-      Real.log b ≤ twistTerm + C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  have hbound_pos : 0 < 1 / (4 * C₀) := by positivity
-  obtain ⟨N₀, hN₀⟩ :=
-    (Metric.tendsto_atTop.mp iteratedLogFactor_tendsto_zero) (1 / (4 * C₀)) hbound_pos
-  let X₁ : ℝ := max 1 N₀
-  have hX₁_one : (1 : ℝ) ≤ X₁ := le_max_left 1 N₀
-  have hTail : ∀ x : ℝ, X₁ ≤ x → iteratedLogFactor x ≤ 1 / (4 * C₀) := by
-    intro x hx
-    have hxN₀ : N₀ ≤ x := le_trans (le_max_right 1 N₀) hx
-    have hdist : dist (iteratedLogFactor x) 0 < 1 / (4 * C₀) := hN₀ x hxN₀
-    rw [Real.dist_eq, sub_zero] at hdist
-    exact (abs_le.mp hdist.le).2
-  obtain ⟨M_all, _, hCapAll⟩ := bounded_R₀_unified_cap C₀ X₁ hX₁_one hTail
-  exact eventually_absorb_logb_from_expanded_cmTwist hC₀ hCapAll
-
-/-- Logarithmic contribution of conductor and discriminant weights `α, β` to `twistTerm`. -/
-def cmTwistConductorDiscLog (α β conductor disc : ℝ) : ℝ :=
-  α * Real.log conductor + β * Real.log disc
-
-/-- Corollary specializing `twistTerm` in `eventually_absorb_logb_from_expanded_cmTwist_auto_cap`
-    to conductor and discriminant logarithmic terms `α * Real.log conductor + β * Real.log disc`. -/
-theorem eventually_absorb_logb_from_conductor_disc_cmTwist
-    {α β conductor disc C₀ : ℝ}
-    (hC₀ : 0 < C₀) :
-    ∃ N : ℝ, ∀ (R₀ b : ℝ),
-      max 1 N ≤ R₀ → 1 ≤ b →
-      (2 * Real.log b ≤
-        cmTwistConductorDiscLog α β conductor disc +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) →
-      Real.log b ≤
-        cmTwistConductorDiscLog α β conductor disc +
-          C₀ * tailEnvelope R₀ * Real.log R₀ :=
-  eventually_absorb_logb_from_expanded_cmTwist_auto_cap
-    (twistTerm := cmTwistConductorDiscLog α β conductor disc) hC₀
-
-/-- Explicit unfolded variant for `α * Real.log conductor + β * Real.log disc`. -/
-theorem eventually_absorb_logb_conductor_disc_explicit
-    {α β conductor disc C₀ : ℝ}
-    (hC₀ : 0 < C₀) :
-    ∃ N : ℝ, ∀ (R₀ b : ℝ),
-      max 1 N ≤ R₀ → 1 ≤ b →
-      (2 * Real.log b ≤
-        (α * Real.log conductor + β * Real.log disc) +
-          C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)) →
-      Real.log b ≤
-        (α * Real.log conductor + β * Real.log disc) +
-          C₀ * tailEnvelope R₀ * Real.log R₀ := by
-  obtain ⟨N, hN⟩ :=
-    eventually_absorb_logb_from_conductor_disc_cmTwist
-      (α := α) (β := β) (conductor := conductor) (disc := disc) hC₀
-  refine ⟨N, fun R₀ b hR₀ hb hBound => ?_⟩
-  simpa [cmTwistConductorDiscLog] using
-    hN R₀ b hR₀ hb (by simpa [cmTwistConductorDiscLog] using hBound)
-
-/-- Explicit specification requiring `twistTerm` to depend only on `R₀`
-    (independent of `b`) in the expanded CM-twist inequality. -/
-def UniformInBExpandedCmTwistBound
-    (twistTermOf : ℝ → ℝ) (C₀ R₀ : ℝ) : Prop :=
-  ∀ b : ℝ, 1 ≤ b →
-    2 * Real.log b ≤
-      twistTermOf R₀ +
-        C₀ * (Real.log R₀ + 2 * Real.log b) * iteratedLogFactor (R₀ * b ^ 2)
+  exact absorb_logb_from_tailEnvelope hb hCoeff hSplit (hBound b hb)
 
 /-- End-to-end conditional contradiction theorem:
-    Given `C₀ > 0` and a `b`-independent `twistTermOf R₀`, there exists an explicit cutoff
-    `N` such that for any `R₀ ≥ max 1 N`, if the expanded CM-twist inequality holds
-    uniformly for `b ≥ 1`, then no `b ≥ 1` can satisfy the ABC counterexample lower bound
+    Given `C₀ > 0`, there exists an explicit cutoff `N` such that for any `R₀ ≥ max 1 N`,
+    if `SubpolyLogAbsorptionBound twistTermOf C₀ R₀` holds with `twistTermOf R₀` independent
+    of `b`, then no `b ≥ 1` can satisfy the counterexample lower bound
     `twistTermOf R₀ + C₀ * tailEnvelope R₀ * Real.log R₀ < Real.log b`. -/
 theorem no_abc_counterexample_above_cutoff
     {C₀ : ℝ} (hC₀ : 0 < C₀)
     (twistTermOf : ℝ → ℝ) :
     ∃ N : ℝ, ∀ (R₀ b : ℝ),
       max 1 N ≤ R₀ → 1 ≤ b →
-      UniformInBExpandedCmTwistBound twistTermOf C₀ R₀ →
+      SubpolyLogAbsorptionBound twistTermOf C₀ R₀ →
       ¬ (twistTermOf R₀ + C₀ * tailEnvelope R₀ * Real.log R₀ < Real.log b) := by
   have hbound_pos : 0 < 1 / (4 * C₀) := by positivity
   obtain ⟨N₀, hN₀⟩ :=
@@ -700,73 +448,21 @@ theorem no_abc_counterexample_above_cutoff
   obtain ⟨N, hN⟩ :=
     eventually_atTop.mp
       (eventually_two_mul_C₀_mul_tailEnvelope_le_one hC₀ hCapAll iteratedLogFactor_tendsto_zero)
-  refine ⟨N, fun R₀ b hR₀ hb hUnif hCounter => ?_⟩
+  refine ⟨N, fun R₀ b hR₀ hb hBound hCounter => ?_⟩
   have hR₀_one : (1 : ℝ) ≤ R₀ := le_trans (le_max_left 1 N) hR₀
   have hR₀_N : N ≤ R₀ := le_trans (le_max_right 1 N) hR₀
-  have hR₀_pos : 0 < R₀ := by linarith
-  have hb_pos : 0 < b := by linarith
   have hCoeff : 2 * (C₀ * tailEnvelope R₀) ≤ 1 := hN R₀ hR₀_N
-  have hSplit :
-      subpolyExponent C₀ (R₀ * b ^ 2) ≤
-        C₀ * tailEnvelope R₀ * Real.log R₀ +
-          2 * (C₀ * tailEnvelope R₀) * Real.log b :=
-    subpolyExponent_tailEnvelope_split hC₀ hCapAll hR₀_one hb
-  have hlog_eq :
-      Real.log (R₀ * b ^ 2) = Real.log R₀ + 2 * Real.log b := by
-    rw [Real.log_mul hR₀_pos.ne' (pow_ne_zero 2 hb_pos.ne'), Real.log_pow]
-    ring
-  have hBound :
-      2 * Real.log b ≤ twistTermOf R₀ + subpolyExponent C₀ (R₀ * b ^ 2) := by
-    have hExp := hUnif b hb
-    unfold subpolyExponent
-    rw [hlog_eq]
-    linarith
   have hUpper :
       Real.log b ≤ twistTermOf R₀ + C₀ * tailEnvelope R₀ * Real.log R₀ :=
-    absorb_logb_from_tailEnvelope hb hCoeff hSplit hBound
+    absorb_logb_from_subpoly_bound hC₀ hCapAll hR₀_one hb hCoeff hBound
   linarith
 
--- Axiom checks for every definition, lemma, and theorem
-#print axioms log2R
-#print axioms log3R
-#print axioms iteratedLogFactor
-#print axioms subpolyExponent
-#print axioms Statement
-#print axioms EnvelopeBound
-#print axioms log2R_pos_of_one_le
-#print axioms continuousOn_iteratedLogFactor_Icc
-#print axioms bounded_R₀_unified_cap
-#print axioms constant_envelope_holds
-#print axioms absorb_logb_from_envelope
-#print axioms tailEnvelope
-#print axioms bddAbove_image_Ici
-#print axioms nonempty_image_Ici
-#print axioms tailEnvelope_bounds
-#print axioms tailEnvelope_nonneg
-#print axioms tailEnvelope_tendsto_zero
-#print axioms absorb_logb_from_tailEnvelope
-#print axioms subpolyExponent_tailEnvelope_split
-#print axioms eventually_two_mul_C₀_mul_tailEnvelope_le_one
-#print axioms eventually_absorb_logb_from_tailEnvelope
-#print axioms absorb_logb_for_R₀_ge_cutoff
-#print axioms tendsto_zero_of_eventually_nonneg_le
 #print axioms log2R_tendsto_atTop
-#print axioms iteratedLogFactor_nonneg_eventually
-#print axioms iteratedLogFactor_le_logCubeDiv_eventually
 #print axioms logCubeDiv_tendsto_zero
 #print axioms iteratedLogFactor_tendsto_zero
-#print axioms CmTwistLogBound
-#print axioms absorb_logb_from_cmTwist
-#print axioms absorb_logb_from_cmTwist_and_envelope
-#print axioms cmTwistLogBound_of_raw_log_ineq
-#print axioms cmTwistLogBound_of_expanded_log_ineq
-#print axioms absorb_logb_from_expanded_cmTwist
-#print axioms eventually_absorb_logb_from_expanded_cmTwist
-#print axioms eventually_absorb_logb_from_expanded_cmTwist_auto_cap
-#print axioms cmTwistConductorDiscLog
-#print axioms eventually_absorb_logb_from_conductor_disc_cmTwist
-#print axioms eventually_absorb_logb_conductor_disc_explicit
-#print axioms UniformInBExpandedCmTwistBound
+#print axioms tailEnvelope_tendsto_zero
+#print axioms eventually_two_mul_C₀_mul_tailEnvelope_le_one
+#print axioms absorb_logb_from_subpoly_bound
 #print axioms no_abc_counterexample_above_cutoff
 
 end AbcConjecture
