@@ -302,11 +302,6 @@ def ExplicitBCoeffLogInequality
   2 * Real.log b ≤
     baseTerm + β * Real.log b + subpolyExponent C₀ (R₀ * b ^ 2)
 
-def SubUnitBCoeffObligation
-    (bCoeffOf : ℝ → ℝ → ℝ) (R₀Min βMax : ℝ) : Prop :=
-  βMax < 1 ∧
-    ∀ R₀ b : ℝ, R₀Min ≤ R₀ → 1 ≤ b → bCoeffOf R₀ b ≤ βMax
-
 theorem explicit_b_coeff_of_cm_twist
     {κ C₁ C₀ θ R₀ b d : ℝ}
     (hκ : 0 ≤ κ)
@@ -421,7 +416,7 @@ theorem absorb_logb_from_explicit_b_coeff
   unfold ExplicitBCoeffLogInequality at hExplicit
   linarith
 
-/-! ### 4. Conditional Bridge & AbcResearch Source Attachment Slots -/
+/-! ### 4. Conditional Bridge & Unresolved `AbcResearch` Source Slots -/
 
 /-- Bundles the unproved number-theoretic obligations (`hTwistAt` and `2 * κ * θ < 1`)
     until derived directly from the `AbcResearch` declarations below. -/
@@ -472,11 +467,11 @@ theorem no_abc_counterexample_from_cm_twist
       hBridge.hC₀_pos hCapAll hR₀_one hb hTotalCoeff hExplicit
   linarith
 
--- Replace these markers with the exact declarations pasted from `AbcResearch`:
+-- Pending exact `AbcResearch` source declarations before proving `hTwistAt` or `hCounter`:
 -- 1. `cmTwist_nat_identity` and definitions of `u`, `t`, `p`, `d`
 -- 2. `exists_coprime_abc_triple_of_cmTwist_strong` and definitions of `A`, `B`, `C`, `g`
 -- 3. `rad_abc_le_rad_support_mul_den_sq` and definition of `S₀`
--- 4. `unconditional_uniform_genus_effective_S_integral_cmTwist`
+-- 4. `unconditional_uniform_genus_effective_S_integral_cmTwist` (and any conditional variant)
 
 #print axioms iteratedLogFactor_tendsto_zero
 #print axioms tailEnvelope_tendsto_zero_unconditional
