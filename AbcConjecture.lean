@@ -1,85 +1,47 @@
 import Mathlib
 
-noncomputable section
+namespace AbcExponentFromSum
 
-namespace AbcLogRadicalSplit
-
-def radNat (n : ℕ) : ℝ :=
-  ((Nat.primeFactors n).prod fun p => (p : ℝ))
-
-lemma radNat_one : radNat 1 = 1 := by
-  simp [radNat]
-
-lemma radNat_pos_of_pos {n : ℕ} (_hn : 0 < n) : 0 < radNat n := by
-  unfold radNat
-  refine Finset.prod_pos fun p hp => ?_
-  have hp_prime : p.Prime := (Nat.mem_primeFactors.mp hp).1
-  exact Nat.cast_pos.mpr hp_prime.pos
-
-lemma coprime_ac_of_add_coprime {a b c : ℕ}
-    (hsum : a + b = c) (hcop : Nat.Coprime a b) :
-    Nat.Coprime a c := by
-  subst hsum
-  have haba : Nat.Coprime a (b + a) := (Nat.coprime_add_self_right).mpr hcop
-  rw [Nat.add_comm b a] at haba
-  exact haba
-
-lemma coprime_bc_of_add_coprime {a b c : ℕ}
-    (hsum : a + b = c) (hcop : Nat.Coprime a b) :
-    Nat.Coprime b c := by
-  subst hsum
-  exact (Nat.coprime_add_self_right).mpr hcop.symm
-
-lemma primeFactors_mul_disjoint {m n : ℕ} (hcop : Nat.Coprime m n) :
-    Disjoint m.primeFactors n.primeFactors := by
-  rw [Finset.disjoint_left]
-  intro p hpm hpn
-  have hdm : p ∣ m := (Nat.mem_primeFactors.mp hpm).2.1
-  have hdn : p ∣ n := (Nat.mem_primeFactors.mp hpn).2.1
-  have hg : p ∣ m.gcd n := Nat.dvd_gcd hdm hdn
+lemma not_dvd_both_of_coprime {a b p : ℕ}
+    (hcop : Nat.Coprime a b) (hp : p.Prime)
+    (hpa : p ∣ a) (hpb : p ∣ b) : False := by
+  have hg : p ∣ a.gcd b := Nat.dvd_gcd hpa hpb
   rw [hcop.gcd_eq_one] at hg
-  have hp_prime : p.Prime := (Nat.mem_primeFactors.mp hpm).1
-  exact hp_prime.not_dvd_one hg
+  exact hp.not_dvd_one hg
 
-lemma radNat_mul_of_coprime {m n : ℕ} (hcop : Nat.Coprime m n) :
-    radNat (m * n) = radNat m * radNat n := by
-  by_cases hm0 : m = 0
-  · subst hm0
-    have hn1 : n = 1 := (Nat.coprime_zero_left n).mp hcop
-    subst hn1
-    simp [radNat]
-  · by_cases hn0 : n = 0
-    · subst hn0
-      have hm1 : m = 1 := (Nat.coprime_zero_right m).mp hcop
-      subst hm1
-      simp [radNat]
-    · unfold radNat
-      rw [Nat.primeFactors_mul hm0 hn0,
-        Finset.prod_union (primeFactors_mul_disjoint hcop)]
+lemma dvd_of_dvd_add_left {a b d : ℕ}
+    (hda : d ∣ a) (hdc : d ∣ a + b) : d ∣ b := by
+  exact (Nat.dvd_add_right hda).mp hdc
 
-lemma radNat_triple_of_add_coprime {a b c : ℕ}
-    (hsum : a + b = c) (hcop : Nat.Coprime a b) :
-    radNat (a * b * c) = radNat a * radNat b * radNat c := by
-  have h_ab_c : Nat.Coprime (a * b) c := by
-    have hac : Nat.Coprime a c := coprime_ac_of_add_coprime hsum hcop
-    have hbc : Nat.Coprime b c := coprime_bc_of_add_coprime hsum hcop
-    exact hac.mul_left hbc
-  rw [radNat_mul_of_coprime h_ab_c, radNat_mul_of_coprime hcop]
+lemma dvd_of_dvd_add_right {a b d : ℕ}
+    (hdb : d ∣ b) (hdc : d ∣ a + b) : d ∣ a := by
+  exact (Nat.dvd_add_left hdb).mp hdc
 
-theorem log_radNat_triple_of_add_coprime {a b c : ℕ}
-    (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
-    (hsum : a + b = c) (hcop : Nat.Coprime a b) :
-    Real.log (radNat (a * b * c)) =
-      Real.log (radNat a) + Real.log (radNat b) + Real.log (radNat c) := by
-  have hra : radNat a ≠ 0 := (radNat_pos_of_pos ha).ne'
-  have hrb : radNat b ≠ 0 := (radNat_pos_of_pos hb).ne'
-  have hrc : radNat c ≠ 0 := (radNat_pos_of_pos hc).ne'
-  have hrab : radNat a * radNat b ≠ 0 := mul_ne_zero hra hrb
-  rw [radNat_triple_of_add_coprime hsum hcop,
-    Real.log_mul hrab hrc,
-    Real.log_mul hra hrb,
-    add_assoc]
+lemma pow_dvd_b_of_pow_dvd_a_and_c {a b c p k : ℕ}
+    (hsum : a + b = c)
+    (hpa : p ^ k ∣ a) (hpc : p ^ k ∣ c) : p ^ k ∣ b := by
+  subst hsum
+  exact dvd_of_dvd_add_left hpa hpc
 
-#print axioms log_radNat_triple_of_add_coprime
+lemma pow_dvd_a_of_pow_dvd_b_and_c {a b c p k : ℕ}
+    (hsum : a + b = c)
+    (hpb : p ^ k ∣ b) (hpc : p ^ k ∣ c) : p ^ k ∣ a := by
+  subst hsum
+  exact dvd_of_dvd_add_right hpb hpc
 
-end AbcLogRadicalSplit
+lemma factor_le_of_pow_not_dvd {n p k : ℕ}
+    (_hn : n ≠ 0) (_hp : p.Prime) (_hk : 1 ≤ k) (hnot : ¬ p ^ k ∣ n) :
+    n.factorization p < k := by
+  by_contra hge
+  have hlt : k ≤ n.factorization p := Nat.not_lt.mp hge
+  have hp_dvd_pow : p ^ k ∣ p ^ n.factorization p :=
+    Nat.pow_dvd_pow p hlt
+  have hpow_dvd_n : p ^ n.factorization p ∣ n :=
+    Nat.ordProj_dvd n p
+  exact hnot (hp_dvd_pow.trans hpow_dvd_n)
+
+#print axioms not_dvd_both_of_coprime
+#print axioms pow_dvd_b_of_pow_dvd_a_and_c
+#print axioms factor_le_of_pow_not_dvd
+
+end AbcExponentFromSum
